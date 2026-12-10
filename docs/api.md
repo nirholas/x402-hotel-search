@@ -132,6 +132,8 @@ ids, then fetches offers for them.
 | 402 | No/invalid payment — body carries `accepts[]` for both rails |
 | 502 | Amadeus upstream error (live mode only) |
 
+The 400, 404 and 502 responses are returned after the payment has settled, so they are charged. Validate parameters before paying.
+
 ---
 
 ## GET /offer/:offerId — paid, $0.003
@@ -183,6 +185,8 @@ are actually choosing between — not reflexively on every search result.
 | 402 | No/invalid payment |
 | 404 | Unknown `offerId`, or a live offer that expired upstream and was not cached |
 | 502 | Amadeus upstream error (live mode only) |
+
+The 404 and 502 responses are returned after the payment has settled, so they are charged.
 
 ---
 

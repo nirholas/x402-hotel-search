@@ -151,6 +151,8 @@ response header.
 | 404 | Unknown or expired `offerId` |
 | 502 | Amadeus upstream error (only possible in live mode) |
 
+The 400, 404 and 502 responses are returned after the payment has settled, so they are charged. Validate parameters before paying.
+
 ## Budgeting notes for agents
 
 - Shopping a city and drilling into one candidate costs $0.008: one `/search` +

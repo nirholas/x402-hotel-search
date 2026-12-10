@@ -1,142 +1,107 @@
 # x402-hotel-search
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![x402](https://img.shields.io/badge/payments-x402-0052ff.svg)](https://x402.org)
-[![USDC on Base + Solana](https://img.shields.io/badge/USDC-Base%20%2B%20Solana-2775ca.svg)](https://x402.org)
+x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices a single offer, charging $0.005 per search and $0.003 per offer detail in USDC over x402 (HTTP 402) on Base or Solana. It is a demo with a keyed upstream: it returns generated fixture data unless you supply Amadeus credentials.
 
-Pay-per-query hotel search and offer pricing over the **Amadeus Self-Service
-API** — agents shop rooms without accounts.
+`GET /search` returns offers (hotel, room, board type, cancellation policy, total and per-night price) for a 3-letter IATA city code and a date range. `GET /offer/:offerId` returns one offer with a per-night price breakdown.
 
-**Pay in USDC on Base or Solana — your client picks the rail.**
+**Fixtures by default.** With no `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` the service serves deterministic generated hotels, labelled `source: "fixture"` in every response and in `GET /health`. They are not real rates and not real inventory, and any 3-letter code is accepted (an unknown code gets an invented city and coordinates). With both variables set it calls the [Amadeus Self-Service Hotel API](https://developers.amadeus.com), which is the free **test** environment unless you set `AMADEUS_HOST=https://api.amadeus.com`, and labels responses `source: "amadeus"`. Searching and pricing only: there is no booking route.
 
-## Why x402 for this
+## Install and run
 
-Hotel inventory sits behind affiliate agreements, API keys, and monthly minimums
-— all of which assume a company signing a contract, not an agent answering one
-question. x402 makes the price part of the HTTP conversation: the server quotes
-half a cent in the 402, the client signs a USDC transfer and retries, and the 200
-body **is** the room list. No account, no key, no subscription that outlives the
-trip you were planning.
-
-The pricing shape matters too. `/search` returns *complete* offers — room, board
-type, cancellation policy, total and per-night price — so the common case is one
-paid call, not a search call followed by N detail calls. You pay for `/offer`
-only when you actually need a breakdown.
-
-## Quickstart
+Needs Node `^22.20.0 || >=24.5.0`.
 
 ```bash
-git clone https://github.com/nirholas/x402-hotel-search
-cd x402-hotel-search && npm install
-cp .env.example .env            # ships with working payTo addresses — edit to get paid yourself
-npm run dev                     # service at http://localhost:4023
+git clone https://github.com/nirholas/x402-hotel-search && cd x402-hotel-search
+npm install
+cp .env.example .env     # optional, every value has a default
+npm run dev              # http://localhost:4023
 ```
 
-No API keys needed to run it — see [Real backend](#real-backend--api-keys) below.
-
-First 402, no wallet needed:
+Without a payment header you get the `402` challenge listing both rails:
 
 ```bash
 curl -s "http://localhost:4023/search?cityCode=NYC&checkInDate=2026-09-15&checkOutDate=2026-09-18" \
   | jq '.accepts[] | {network, payTo, maxAmountRequired}'
 ```
 
-```json
-{ "network": "base-sepolia", "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "maxAmountRequired": "5000" }
-{ "network": "solana",       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "maxAmountRequired": "5000" }
-```
-
-Two rails in one challenge — pay whichever you hold.
-
-Full paid flow (funded Base Sepolia wallet — free USDC at [faucet.circle.com](https://faucet.circle.com)):
+The paid flow from a Base Sepolia wallet holding test USDC ([faucet](https://faucet.circle.com)):
 
 ```bash
-export PRIVATE_KEY=0x…
-npm run client
+PRIVATE_KEY=0x... npm run client
 ```
+
+## Payment requirements
+
+`GET /search` is `$0.005` (5000 atomic USDC), `GET /offer/:offerId` is `$0.003` (3000). An unpaid request gets `402` with `x402Version: 1`, scheme `exact`, `maxTimeoutSeconds: 60` and one `accepts` entry per rail. Read from `src/payments.ts`:
+
+| Rail | Network (default) | Facilitator (default) | Override |
+|---|---|---|---|
+| EVM | `base-sepolia` (testnet) | `https://x402.org/facilitator` | `NETWORK=base`, `FACILITATOR_URL` |
+| Solana | `solana` (**mainnet**) | `https://facilitator.payai.network` | `SOLANA_NETWORK=devnet`, `SOLANA_FACILITATOR_URL` |
+
+The rails do not default alike: Base starts on testnet, Solana starts on mainnet, and only the exact value `devnet` switches it. `payTo` defaults to the x402 Suite's public addresses (`PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS`). A rail whose address is malformed is dropped with a warning. The Solana entry carries `extra.feePayer` only when `SOLANA_FEE_PAYER` is set; it is not discovered from the facilitator. x402.org settles `base-sepolia` only, so for Base mainnet point `FACILITATOR_URL` at a mainnet-capable facilitator. Payment settles before the route handler runs.
 
 ## API
 
 | Route | Price | What you get back |
-| --- | --- | --- |
-| `GET /search` | $0.005 | Hotel offers for a city and date range — hotel, room, board type, cancellation policy, total price |
-| `GET /offer/:offerId` | $0.003 | Priced offer detail with a per-night price breakdown |
-| `GET /health` | free | Service status and which data source is live |
-| `GET /cities` | free | City codes the fixture data models by name and location |
-| `GET /.well-known/x402` | free | Machine-readable price sheet, both rails |
-| `GET /skill.md` | free | Agent-facing instructions |
+|---|---|---|
+| `GET /search` | $0.005 | Offers for a city and dates, cheapest first |
+| `GET /offer/:offerId` | $0.003 | One offer with price breakdown and a price note |
+| `GET /health` | free | `{ok, service, source, rails}` |
+| `GET /cities` | free | The eight city codes the fixtures name (any 3-letter code works) |
+| `GET /.well-known/x402`, `GET /skill.md` | free | Discovery manifest, agent skill file |
 
-Shopping a city and drilling into one candidate is **$0.008**.
+`/search` query: `cityCode` (3 letters), `checkInDate` and `checkOutDate` (`YYYY-MM-DD`, checkout after check-in, at most 30 nights), optional `adults` (1 to 9, default 1), `rooms` (1 to 5, default 1), `max` (1 to 20, default 5); out-of-range numbers are clamped, not rejected. Field reference: [docs/api.md](docs/api.md), [skill.md](skill.md), [public/openapi.json](public/openapi.json).
 
-Full details: [docs/api.md](docs/api.md).
+## Configuration
 
-## How x402 works
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `4023` | Listen port |
+| `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | Suite public addresses | Where fees are paid |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, `solana` (mainnet) | Payment networks |
+| `FACILITATOR_URL`, `SOLANA_FACILITATOR_URL`, `SOLANA_FEE_PAYER` | x402.org, PayAI, unset | Facilitators and Solana fee payer |
+| `AMADEUS_CLIENT_ID`, `AMADEUS_CLIENT_SECRET` | unset (fixtures) | Switch to live Amadeus data |
+| `AMADEUS_HOST` | `https://test.api.amadeus.com` | Amadeus test or production host |
+| `PUBLIC_BASE_URL` | request host | Base of the `resource` URL in the 402 |
 
-1. `GET /search` with no payment → **402** + an `accepts[]` array with **one entry per rail** (price, network, payTo, USDC mint/contract).
-2. The client picks a rail and signs for it — an EIP-3009 USDC transfer authorization on Base, or an SPL USDC transfer on Solana.
-3. Retry with `X-PAYMENT: <base64 signed payload>`.
-4. The server verifies + settles through the facilitator and answers **200** with the hotel offers. The settlement receipt — tx hash plus which rail settled it — rides in the `X-PAYMENT-RESPONSE` header.
+## FAQ
 
-```
-GET /search?…                    402  accepts: [ base-sepolia USDC , solana USDC ]
-GET /search?…  X-PAYMENT: …      200  { source, nights, offers: [...] }   +  X-PAYMENT-RESPONSE
-```
+### What is x402-hotel-search?
 
-### Dual-rail configuration
+A pay-per-call HTTP service for hotel shopping. An agent calls `/search` for a city and dates, optionally `/offer/:id` to re-price one candidate, and pays a fraction of a cent in USDC per call. There is no account, API key or booking session on the buyer's side.
 
-| Rail | Default network | Mainnet switch | payTo env |
-| --- | --- | --- | --- |
-| EVM (Base) | `base-sepolia` | `NETWORK=base` | `PAY_TO_ADDRESS` |
-| Solana | `solana` | already mainnet; `SOLANA_NETWORK=devnet` for testing | `SOLANA_PAY_TO_ADDRESS` |
+### Is the data real?
 
-Both default to the x402 Suite's public receive addresses so the demo runs with
-zero setup — set your own to receive funds. A rail with a missing or malformed
-address is dropped from `accepts` with a warning; the other keeps working.
+Only when you configure Amadeus keys. Without them every hotel, room and price is generated from a hash of the query (stable for the same query, not real). Check the `source` field: `fixture` or `amadeus`. Even with keys, the default host is Amadeus's test environment,, which is not production inventory.
 
-## Real backend / API keys
+### Can it book a room?
 
-Amadeus is a keyed API, so this service is **env-gated**:
+No. It returns offers and a price note. Amadeus rates can still change until a booking is made elsewhere.
 
-| Env | Effect |
-| --- | --- |
-| `AMADEUS_CLIENT_ID` + `AMADEUS_CLIENT_SECRET` | Live Amadeus Hotel Search API. Responses carry `source: "amadeus"`. |
-| *(unset — the default)* | Deterministic fixtures. Responses carry `source: "fixture"`. |
-| `AMADEUS_HOST` | `https://test.api.amadeus.com` (free sandbox, default) or `https://api.amadeus.com` |
+### How do offer ids work?
 
-Free sandbox keys, no card required, at
-[developers.amadeus.com](https://developers.amadeus.com).
+Fixture ids (`fx-...`) encode the query and are re-derived on demand, so they never expire (index 0 to 19 only). Live ids (`am-...`) are Amadeus ids that expire upstream; `/search` caches the last 500 live offers in memory so `/offer/:id` can fall back to the copy it saw, and says so in `priceGuarantee`. An unknown or expired id returns `404`.
 
-**Being honest about fixtures:** without keys, the hotels are generated — stable
-and realistic-looking, deterministic for a given query, and *not real rates*.
-Every response and `GET /health` carry the `source` field so a caller is never
-guessing. Never quote a fixture rate to a user as a real one. The point of the
-fallback is that the demo, the tests, and an agent's integration work all run
-without anyone needing a paid account.
+### How does live search choose hotels?
 
-Two real constraints in live mode worth knowing: `/search` resolves a city to
-hotel ids before fetching offers, so it costs two upstream Amadeus calls; and
-Amadeus expires hotel offers, so live `am-…` offer ids are time-limited (the
-server serves its own cached copy where it can, and says so in
-`priceGuarantee`). Fixture `fx-…` ids encode their own query and never expire.
+It resolves the city to hotel ids (`by-city`), takes the first `max(max, 10)` of them, requests offers for those, sorts by total price and returns the first `max`. It is not a search of every hotel in the city, and it makes two upstream calls. Prices are requested in USD.
 
-## For AI agents
+### Which networks do I pay on, and which are real money?
 
-- **[skill.md](skill.md)** — agent-readable instructions for every endpoint, plus budgeting notes.
-- **[/.well-known/x402](public/.well-known/x402)** — machine-readable price sheet with both rails and full input/output schemas, indexable by [x402scan.com](https://x402scan.com), the x402 Bazaar, and [agentic.market](https://agentic.market). List your deployment there so agents can find it.
-- **[examples/mcp-tool.md](examples/mcp-tool.md)** — expose the service as MCP tools for Claude.
-- **[examples/agent-client.ts](examples/agent-client.ts)** — full search → offer-detail flow with `x402-fetch`.
-- **[docs/agents.md](docs/agents.md)** — discovery, both payment rails, and what each artifact contains.
+USDC on Base (`base-sepolia` by default) or Solana (`solana` mainnet by default). Set `SOLANA_NETWORK=devnet` for a safe first run. The default `payTo` addresses are public, so funds sent there are not yours.
 
-## Docs
+### Am I charged when a request is rejected?
 
-Site: **https://nirholas.github.io/x402-hotel-search/** —
-[tutorial](docs/tutorial.md) · [API reference](docs/api.md) · [for agents](docs/agents.md)
+Yes. The `402` challenge comes first and payment settles before the handler runs, so a bad parameter (`400`), an unknown or expired `offerId` (`404`) or an Amadeus failure (`502`) is charged. In fixture mode any valid 3-letter code is also charged and answered with invented hotels, so check the code against `GET /cities` or your own list first.
 
-Part of the [x402 Suite](https://github.com/nirholas/x402-suite).
+### Does it have a test suite?
 
-## Support
+No. `npm run build` type-checks with `tsc`, `npm run schemas` regenerates `src/schemas.ts` from `public/openapi.json`, and `npm run client` runs the paid search-then-offer flow against a local server.
 
-Questions, bugs, or listing requests: **nichxbt@gmail.com**
+## More
+
+Agent-facing docs: [skill.md](skill.md), `GET /.well-known/x402` on a running server, [examples/mcp-tool.md](examples/mcp-tool.md), [examples/curl.md](examples/curl.md). Docs site: [nirholas.github.io/x402-hotel-search](https://nirholas.github.io/x402-hotel-search/) ([tutorial](https://nirholas.github.io/x402-hotel-search/tutorial.md), [API](https://nirholas.github.io/x402-hotel-search/api.md), [agents](https://nirholas.github.io/x402-hotel-search/agents.md)). Part of the [x402 Suite](https://github.com/nirholas/x402-suite). Contact: nichxbt@gmail.com.
 
 ## License
 

@@ -1,20 +1,19 @@
 # x402-hotel-search
 
-> Pay-per-query hotel search and offer pricing over Amadeus: agents shop rooms without accounts
+> x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices one offer, charging $0.005 or $0.003 in USDC per call over x402 on Base or Solana; it serves generated fixtures unless Amadeus keys are set.
 
 x402-hotel-search is an open-source repository by nirholas, part of the three.ws ecosystem.
 
 ## Docs
 
 - [README](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md): install, usage and reference
-- [Why x402 for this](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#why-x402-for-this)
-- [Quickstart](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#quickstart)
+- [Install and run](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#install-and-run)
+- [Payment requirements](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#payment-requirements)
 - [API](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#api)
-- [How x402 works](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#how-x402-works)
-- [Real backend / API keys](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#real-backend-api-keys)
-- [For AI agents](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#for-ai-agents)
-- [Docs](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#docs)
-- [Support](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#support)
+- [Configuration](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#configuration)
+- [FAQ](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#faq)
+- [More](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#more)
+- [License](https://github.com/nirholas/x402-hotel-search/blob/HEAD/README.md#license)
 - [AGENTS.md](https://github.com/nirholas/x402-hotel-search/blob/HEAD/AGENTS.md): guidance for coding agents
 - [Full text for LLMs](https://github.com/nirholas/x402-hotel-search/blob/HEAD/llms-full.txt): the README inlined
 

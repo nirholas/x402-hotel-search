@@ -10,7 +10,7 @@ cd x402-hotel-search
 npm install
 ```
 
-Requires Node 18+.
+Requires Node `^22.20.0 || >=24.5.0`.
 
 ## 2. Configure
 

@@ -3,8 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402-hotel-search — pay-per-query hotel search for agents</title>
-<meta name="description" content="Hotel offers and priced offer detail over the Amadeus API. Agents shop rooms without accounts. USDC micropayments over HTTP 402, on Base or Solana.">
+<title>x402-hotel-search: pay-per-call hotel offer search over Amadeus or fixtures, paid over x402</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="favicon.svg">
+<link rel="canonical" href="https://nirholas.github.io/x402-hotel-search/">
+<meta name="description" content="x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices one offer, charging $0.005 or $0.003 in USDC per call over x402 on Base or Solana; it serves generated fixtures unless Amadeus keys are set.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="x402-hotel-search">
+<meta property="og:title" content="x402-hotel-search: pay-per-call hotel offer search over Amadeus or fixtures, paid over x402">
+<meta property="og:description" content="x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices one offer, charging $0.005 or $0.003 in USDC per call over x402 on Base or Solana; it serves generated fixtures unless Amadeus keys are set.">
+<meta property="og:url" content="https://nirholas.github.io/x402-hotel-search/">
+<meta property="og:image" content="https://nirholas.github.io/x402-hotel-search/og.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="x402-hotel-search: pay-per-call hotel offer search over Amadeus or fixtures, paid over x402">
+<meta name="twitter:description" content="x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices one offer, charging $0.005 or $0.003 in USDC per call over x402 on Base or Solana; it serves generated fixtures unless Amadeus keys are set.">
+<meta name="twitter:image" content="https://nirholas.github.io/x402-hotel-search/og.svg">
+<link rel="alternate" type="text/plain" href="llms.txt" title="For language models">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"x402-hotel-search","description":"x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices one offer, charging $0.005 or $0.003 in USDC per call over x402 on Base or Solana; it serves generated fixtures unless Amadeus keys are set.","url":"https://nirholas.github.io/x402-hotel-search/","codeRepository":"https://github.com/nirholas/x402-hotel-search","programmingLanguage":"TypeScript","runtimePlatform":"Node.js","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@type":"Person","name":"nirholas","url":"https://github.com/nirholas"},"keywords":"x402, HTTP 402, USDC, Base, Solana, AI agents, hotel search, Amadeus, hotel offers"}</script>
 <style>
   :root {
     --accent: #0052ff; --bg: #ffffff; --fg: #10131a; --muted: #5a6072;

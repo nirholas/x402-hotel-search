@@ -1,7 +1,7 @@
 {
   "name": "x402-hotel-search",
   "version": "0.1.0",
-  "description": "Pay-per-query hotel search and offer pricing over Amadeus — agents shop rooms without accounts",
+  "description": "x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices one offer, charging $0.005 or $0.003 in USDC per call over x402 on Base or Solana; it serves generated fixtures unless Amadeus keys are set.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
@@ -12,17 +12,19 @@
   "homepage": "https://nirholas.github.io/x402-hotel-search/",
   "keywords": [
     "x402",
-    "micropayments",
+    "http-402",
     "usdc",
+    "base",
+    "solana",
     "ai-agents",
     "agentic-commerce",
+    "micropayments",
     "hotels",
+    "hotel-search",
     "amadeus",
     "travel",
-    "hotel-search",
-    "solana",
-    "base",
-    "http-402"
+    "express",
+    "typescript"
   ],
   "scripts": {
     "dev": "tsx src/server.ts",
@@ -54,5 +56,8 @@
     "uuid@<11.1.1": "^11.1.1",
     "ws@>=8.0.0 <8.23.0": "^8.23.1",
     "ws@>=7.0.0 <7.5.14": "^7.5.14"
+  },
+  "bugs": {
+    "url": "https://github.com/nirholas/x402-hotel-search/issues"
   }
 }
