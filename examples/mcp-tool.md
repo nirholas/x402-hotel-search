@@ -1,12 +1,13 @@
 # Exposing x402-hotel-search as an MCP tool for Claude
 
 Any MCP server can wrap this service so Claude (or another MCP client) can shop
-hotel rooms with a funded wallet. The pattern: one tool per route, `x402-fetch`
-for payment, the artifact returned as the tool result.
+hotel rooms with a funded wallet. The pattern: one tool per route, `@x402/fetch`
+(x402 v2) for payment, the artifact returned as the tool result.
 
 The service is dual-rail — every 402 quotes USDC on **Base** and on **Solana**.
-`x402-fetch` settles the EVM rail, which is what this server uses; swap in a
-Solana x402 client if your agent's wallet holds USDC there instead. Nothing else
+The example below registers the EVM scheme, so it pays on Base; register
+`ExactSvmScheme` from `@x402/svm/exact/client` for `"solana:*"` on the same
+`x402Client` if your agent's wallet holds USDC there instead. Nothing else
 changes: same routes, same prices, same artifacts.
 
 ## Minimal MCP server (TypeScript)
@@ -15,13 +16,23 @@ changes: same routes, same prices, same artifacts.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { wrapFetchWithPayment } from "x402-fetch";
+import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 
 const BASE_URL = process.env.HOTEL_SEARCH_URL ?? "http://localhost:4023";
-const account = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
-// Cap each call at $0.05 so a tool loop can never run away.
-const payFetch = wrapFetchWithPayment(fetch, account, 50_000n);
+const client = new x402Client().register(
+  "eip155:*",
+  new ExactEvmScheme(privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`)),
+);
+// Cap each call at $0.05 (50000 USDC atomic units) so a tool loop can never run
+// away. Runs before every payment is signed.
+client.onBeforePaymentCreation(async ({ selectedRequirements }) => {
+  if (BigInt(selectedRequirements.amount) > 50_000n) {
+    return { abort: true, reason: "price above the $0.05 per-call cap" };
+  }
+});
+const payFetch = wrapFetchWithPayment(fetch, client);
 
 const server = new McpServer({ name: "x402-hotel-search", version: "0.1.0" });
 
@@ -100,6 +111,7 @@ carries its own `source` field, so the model can check per call.
 
 ## Spending safety
 
-`wrapFetchWithPayment(fetch, account, 50_000n)` refuses any single call above
-$0.05. For budgets, per-merchant caps, and approval thresholds see the
+The `onBeforePaymentCreation` hook above refuses any single call above $0.05.
+It reads `selectedRequirements.amount` before signing, since v2 receipts carry
+no amount. For budgets, per-merchant caps, and approval thresholds see the
 x402-agent-wallet pattern in the [x402 Suite](https://github.com/nirholas/x402-suite).

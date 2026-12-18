@@ -3,9 +3,9 @@
  * price breakdown for the cheapest offer — paying per query with x402.
  *
  * This service is dual-rail: every 402 quotes USDC on **Base** and on **Solana**,
- * and the client picks. `x402-fetch` settles the EVM rail, which is what this
- * example uses; the commented section at the bottom shows the Solana form, and
- * examples/curl.md has the raw wire format for both.
+ * and the client picks. This example registers the official EVM scheme with
+ * `@x402/fetch` (x402 v2), so it pays on Base; the commented section at the
+ * bottom shows the Solana signer, and examples/curl.md has the raw wire format.
  *
  * Usage:
  *   export PRIVATE_KEY=0x…                  # testnet wallet with Base Sepolia USDC
@@ -14,7 +14,9 @@
  *
  * Free testnet USDC on Base Sepolia: https://faucet.circle.com
  */
-import { wrapFetchWithPayment, decodeXPaymentResponse } from "x402-fetch";
+import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 import { privateKeyToAccount } from "viem/accounts";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:4023";
@@ -26,9 +28,18 @@ if (!pk) {
   process.exit(1);
 }
 
-const account = privateKeyToAccount(pk as `0x${string}`);
-// Third argument caps spend at 100000 atomic USDC units = $0.10 per call.
-const payFetch = wrapFetchWithPayment(fetch, account, 100_000n);
+const client = new x402Client().register(
+  "eip155:*",
+  new ExactEvmScheme(privateKeyToAccount(pk as `0x${string}`)),
+);
+// Refuse any single payment above 100000 atomic USDC units = $0.10.
+const MAX_PER_CALL = 100_000n;
+client.onBeforePaymentCreation(async ({ selectedRequirements }) => {
+  if (BigInt(selectedRequirements.amount) > MAX_PER_CALL) {
+    return { abort: true, reason: `price ${selectedRequirements.amount} is above the per-call cap` };
+  }
+});
+const payFetch = wrapFetchWithPayment(fetch, client);
 
 // 1. Free: which data source is this deployment on?
 const health = await (await fetch(`${BASE_URL}/health`)).json();
@@ -39,12 +50,13 @@ if (health.source === "fixture") {
 
 // 2. Free: inspect the unpaid 402 to see both rails and the exact price.
 const query = "cityCode=NYC&checkInDate=2026-09-15&checkOutDate=2026-09-18&adults=2&max=3";
-const quote = await (await fetch(`${BASE_URL}/search?${query}`)).json();
-console.log("\n402 quote — accepted rails:");
-for (const a of quote.accepts ?? []) {
-  console.log(
-    `  ${String(a.network).padEnd(14)} ${String(a.maxAmountRequired).padStart(8)} atomic USDC → ${a.payTo}`,
-  );
+const unpaid = await fetch(`${BASE_URL}/search?${query}`);
+const required = unpaid.headers.get("PAYMENT-REQUIRED");
+if (unpaid.status === 402 && required) {
+  console.log("\n402 quote — accepted rails:");
+  for (const a of decodePaymentRequiredHeader(required).accepts) {
+    console.log(`  ${a.network.padEnd(42)} ${a.amount.padStart(8)} atomic USDC → ${a.payTo}`);
+  }
 }
 
 // 3. Paid ($0.005): search.
@@ -65,10 +77,10 @@ for (const o of search.offers) {
   );
 }
 
-const receipt = searchRes.headers.get("x-payment-response");
+const receipt = searchRes.headers.get("PAYMENT-RESPONSE");
 if (receipt) {
-  console.log("\nX-PAYMENT-RESPONSE (settlement receipt):");
-  console.log(JSON.stringify(decodeXPaymentResponse(receipt), null, 2));
+  console.log("\nPAYMENT-RESPONSE (settlement receipt):");
+  console.log(JSON.stringify(decodePaymentResponseHeader(receipt), null, 2));
 }
 
 // 4. Paid ($0.003): full detail on the cheapest offer.
@@ -87,26 +99,28 @@ console.log("\nTotal spent this run: $0.008 (search $0.005 + offer detail $0.003
 
 // ————— Paying on the Solana rail instead —————
 //
-// Same routes, same prices, same artifacts — only the signature differs. Pick
-// the Solana entry out of `accepts`, sign an SPL USDC transfer for it, and send
-// the envelope in X-PAYMENT:
+// Same routes, same prices, same artifacts — only the signer differs. Register
+// the official SVM scheme next to (or instead of) the EVM one; the client picks
+// whichever rail it has a signer for. The Solana entry in `accepts` looks like
+// this on an unmodified server (Solana Devnet next to Base Sepolia):
 //
-//   const unpaid = await fetch(`${BASE_URL}/search?${query}`);
-//   const { accepts } = await unpaid.json();
-//   const sol = accepts.find((a) => String(a.network).startsWith("solana"));
-//   //   sol.asset             → the USDC SPL mint
-//   //   sol.payTo             → the operator's Solana address
-//   //   sol.maxAmountRequired → atomic USDC (6 decimals), e.g. "5000" = $0.005
-//   //   sol.extra?.feePayer   → sponsor paying the SOL network fee, if offered
+//   {
+//     "scheme": "exact",
+//     "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+//     "amount": "5000",                                          // $0.005
+//     "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",   // USDC mint
+//     "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
+//     "extra": { "feePayer": "<the facilitator's fee payer>" }
+//   }
 //
-//   // Build + sign the SPL transfer with your Solana wallet or @solana/kit,
-//   // then base64-wrap it:
-//   const header = Buffer.from(JSON.stringify({
-//     x402Version: 1,
-//     scheme: "exact",
-//     network: sol.network,
-//     payload: { transaction: signedTxBase64 },
-//   })).toString("base64");
+// The facilitator's fee payer covers the SOL network fee, so the buyer needs
+// USDC only.
 //
-//   const res = await fetch(`${BASE_URL}/search?${query}`, { headers: { "X-PAYMENT": header } });
-//   const offers = await res.json();   // identical shape to the EVM path
+//   import { ExactSvmScheme } from "@x402/svm/exact/client";
+//   import { createKeyPairSignerFromBytes } from "@solana/kit";
+//   import { base58 } from "@scure/base";
+//
+//   const signer = await createKeyPairSignerFromBytes(base58.decode(process.env.SOLANA_PRIVATE_KEY!));
+//   const client = new x402Client().register("solana:*", new ExactSvmScheme(signer));
+//   const payFetch = wrapFetchWithPayment(fetch, client);
+//   const res = await payFetch(`${BASE_URL}/search?${query}`);   // identical shape to the EVM path

@@ -21,7 +21,7 @@ Without a payment header you get the `402` challenge listing both rails:
 
 ```bash
 curl -s "http://localhost:4023/search?cityCode=NYC&checkInDate=2026-09-15&checkOutDate=2026-09-18" \
-  | jq '.accepts[] | {network, payTo, maxAmountRequired}'
+  | jq '.accepts[] | {network, payTo, amount}'
 ```
 
 The paid flow from a Base Sepolia wallet holding test USDC ([faucet](https://faucet.circle.com)):
@@ -32,14 +32,14 @@ PRIVATE_KEY=0x... npm run client
 
 ## Payment requirements
 
-`GET /search` is `$0.005` (5000 atomic USDC), `GET /offer/:offerId` is `$0.003` (3000). An unpaid request gets `402` with `x402Version: 1`, scheme `exact`, `maxTimeoutSeconds: 60` and one `accepts` entry per rail. Read from `src/payments.ts`:
+`GET /search` is `$0.005` (5000 atomic USDC), `GET /offer/:offerId` is `$0.003` (3000). An unpaid request gets `402` with the x402 v2 `PaymentRequired` object in the base64 `PAYMENT-REQUIRED` header and as the body: `x402Version: 2`, scheme `exact`, `maxTimeoutSeconds: 60`, CAIP-2 networks and one `accepts` entry per rail. Read from `src/payments.ts` and `src/x402.ts`:
 
 | Rail | Network (default) | Facilitator (default) | Override |
 |---|---|---|---|
-| EVM | `base-sepolia` (testnet) | `https://x402.org/facilitator` | `NETWORK=base`, `FACILITATOR_URL` |
-| Solana | `solana` (**mainnet**) | `https://facilitator.payai.network` | `SOLANA_NETWORK=devnet`, `SOLANA_FACILITATOR_URL` |
+| EVM | Base Sepolia, `eip155:84532` (testnet) | `https://x402.org/facilitator` | `NETWORK=base`, `FACILITATOR_URL` |
+| Solana | Solana Devnet, `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (testnet) | the same facilitator | follows `NETWORK`; `SOLANA_NETWORK` |
 
-The rails do not default alike: Base starts on testnet, Solana starts on mainnet, and only the exact value `devnet` switches it. `payTo` defaults to the x402 Suite's public addresses (`PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS`). A rail whose address is malformed is dropped with a warning. The Solana entry carries `extra.feePayer` only when `SOLANA_FEE_PAYER` is set; it is not discovered from the facilitator. x402.org settles `base-sepolia` only, so for Base mainnet point `FACILITATOR_URL` at a mainnet-capable facilitator. Payment settles before the route handler runs.
+Both rails default to testnets, and Solana follows the EVM side: Devnet next to Base Sepolia, mainnet next to Base. One facilitator settles both rails: `https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet, unless `FACILITATOR_URL` is set; a rail the facilitator cannot settle is left out of the 402 at startup. `payTo` defaults to the x402 Suite's public addresses (`PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS`). A rail whose address is malformed is dropped with a warning. The Solana entry carries the facilitator's `extra.feePayer`, read from its `/supported` list. The payment is verified, the route runs, and the payment is settled only if the route answers below 400.
 
 ## API
 
@@ -59,8 +59,8 @@ The rails do not default alike: Base starts on testnet, Solana starts on mainnet
 |---|---|---|
 | `PORT` | `4023` | Listen port |
 | `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | Suite public addresses | Where fees are paid |
-| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, `solana` (mainnet) | Payment networks |
-| `FACILITATOR_URL`, `SOLANA_FACILITATOR_URL`, `SOLANA_FEE_PAYER` | x402.org, PayAI, unset | Facilitators and Solana fee payer |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`; Solana follows (Devnet) | Payment networks (v1 names or CAIP-2 ids) |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | Facilitator that settles both rails |
 | `AMADEUS_CLIENT_ID`, `AMADEUS_CLIENT_SECRET` | unset (fixtures) | Switch to live Amadeus data |
 | `AMADEUS_HOST` | `https://test.api.amadeus.com` | Amadeus test or production host |
 | `PUBLIC_BASE_URL` | request host | Base of the `resource` URL in the 402 |
@@ -89,11 +89,11 @@ It resolves the city to hotel ids (`by-city`), takes the first `max(max, 10)` of
 
 ### Which networks do I pay on, and which are real money?
 
-USDC on Base (`base-sepolia` by default) or Solana (`solana` mainnet by default). Set `SOLANA_NETWORK=devnet` for a safe first run. The default `payTo` addresses are public, so funds sent there are not yours.
+USDC on Base or Solana, both on testnets by default: Base Sepolia (`eip155:84532`) and Solana Devnet. `NETWORK=base` moves both rails to mainnet, which is real money. The default `payTo` addresses are public, so funds sent there are not yours.
 
 ### Am I charged when a request is rejected?
 
-Yes. The `402` challenge comes first and payment settles before the handler runs, so a bad parameter (`400`), an unknown or expired `offerId` (`404`) or an Amadeus failure (`502`) is charged. In fixture mode any valid 3-letter code is also charged and answered with invented hotels, so check the code against `GET /cities` or your own list first.
+No. The payment is verified first and settled only if the route answers below 400, so a bad parameter (`400`), an unknown or expired `offerId` (`404`) or an Amadeus failure (`502`) is not charged. In fixture mode any valid 3-letter code is answered with invented hotels and that `200` is charged, so check the code against `GET /cities` or your own list first.
 
 ### Does it have a test suite?
 

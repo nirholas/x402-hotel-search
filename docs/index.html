@@ -114,14 +114,14 @@
       <span class="pill">EVM</span>
       <h3>USDC on Base</h3>
       <p style="margin:.4rem 0 .3rem;color:var(--muted);font-size:.9rem">
-        <code>base-sepolia</code> by default, <code>base</code> for mainnet. EIP-3009 transfer authorization.</p>
+        Base Sepolia (<code>eip155:84532</code>) by default, Base (<code>eip155:8453</code>) for mainnet. EIP-3009 transfer authorization.</p>
       <code>0x40252CFDF8B20Ed757D61ff157719F33Ec332402</code>
     </div>
     <div class="rail">
       <span class="pill">SVM</span>
       <h3>USDC on Solana</h3>
       <p style="margin:.4rem 0 .3rem;color:var(--muted);font-size:.9rem">
-        <code>solana</code> mainnet by default, <code>solana-devnet</code> for testing. SPL transfer.</p>
+        Solana Devnet by default, Solana mainnet next to Base mainnet. SPL transfer.</p>
       <code>WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</code>
     </div>
   </div>
@@ -132,9 +132,9 @@
     <div class="arrow">&rarr;</div>
     <div class="step"><b>sign</b><small>client picks a rail<br>and signs</small></div>
     <div class="arrow">&rarr;</div>
-    <div class="step"><b>retry</b><small>same request +<br><code>X-PAYMENT</code></small></div>
+    <div class="step"><b>retry</b><small>same request +<br><code>PAYMENT-SIGNATURE</code></small></div>
     <div class="arrow">&rarr;</div>
-    <div class="step"><b>200</b><small>rooms in body,<br>receipt in header</small></div>
+    <div class="step"><b>200</b><small>rooms in body, settled,<br>receipt in header</small></div>
   </div>
 
   <h2>Quickstart</h2>
@@ -144,7 +144,7 @@ npm run dev                # http://localhost:4023
 
 # 2. See the dual-rail 402 quote (no wallet needed)
 curl -s "http://localhost:4023/search?cityCode=NYC&amp;checkInDate=2026-09-15&amp;checkOutDate=2026-09-18" \
-  | jq '.accepts[] | {network, payTo, maxAmountRequired}'
+  | jq '.accepts[] | {network, payTo, amount}'
 
 # 3. Pay for real on Base Sepolia (free test USDC: faucet.circle.com)
 export PRIVATE_KEY=0x…

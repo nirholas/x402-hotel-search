@@ -2,7 +2,7 @@
 
 > x402-hotel-search is a TypeScript Express service that searches hotel offers by city and dates and prices one offer, charging $0.005 or $0.003 in USDC per call over x402 on Base or Solana; it serves generated fixtures unless Amadeus keys are set.
 
-A demo with a keyed upstream: without Amadeus credentials every hotel and price is generated fixture data labelled source: fixture; with them it calls the Amadeus test environment by default. Search and pricing only, no booking. Base defaults to base-sepolia but Solana defaults to mainnet. Rejected requests are charged because payment settles before validation. Apache-2.0.
+A demo with a keyed upstream: without Amadeus credentials every hotel and price is generated fixture data labelled source: fixture; with them it calls the Amadeus test environment by default. Search and pricing only, no booking. x402 v2; both rails default to testnets (Base Sepolia and Solana Devnet). Payment settles only after the route answers below 400, so rejected requests are not charged. Apache-2.0.
 
 ## Docs
 

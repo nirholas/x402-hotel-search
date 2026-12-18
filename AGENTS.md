@@ -13,7 +13,8 @@ TypeScript Express service with two x402-paywalled routes (`GET /search` $0.005,
 ## Layout
 
 - `src/server.ts`: Express app: paywall, free routes (`/health`, `/cities`), paid handlers, error mapping. Port 4023.
-- `src/payments.ts`: Dual-rail x402 paywall with per-rail facilitators. Settles BEFORE the route handler runs.
+- `src/payments.ts`: Dual-rail x402 v2 paywall. Verifies, runs the route handler, and settles only if it answered below 400.
+- `src/x402.ts`: the shared x402 v2 protocol layer (headers, CAIP-2 networks, one facilitator for both rails, Bazaar extension). Copied verbatim across the suite; do not edit it per repo.
 - `src/service.ts`: `parseSearchParams`, `searchHotels`, `getOffer`, Amadeus normalisation, in-memory cache of the last 500 live offers.
 - `src/amadeus.ts`: Amadeus OAuth client-credentials token and GET/POST helpers; `amadeusEnabled()` gates live mode.
 - `src/fixtures.ts`: Deterministic fixture hotels and offers (hash-seeded). Offer ids encode the query.
@@ -41,9 +42,9 @@ There is no test suite. `npm run build` (`tsc`) is the only static check; run it
 
 ## Rules
 
-- The paywall settles payment before the handler runs, so 400, 404 and 502 responses are charged. Docs must not call them free.
+- The paywall settles payment only after the handler answered below 400, so 400, 404 and 502 responses are not charged. A fixture `200` is charged.
 - Never present fixture data as real rates. Keep the `source` field on every response.
-- Solana defaults to mainnet (only `SOLANA_NETWORK=devnet` switches it); Base defaults to base-sepolia. Do not write 'test networks by default'.
+- Both rails default to testnets: Base Sepolia (`eip155:84532`) and Solana Devnet. Solana follows `NETWORK` unless `SOLANA_NETWORK` is set. Networks are CAIP-2 ids on the wire.
 - Keep `README.md`, `skill.md`, `openapi.json`, `public/.well-known/x402` and `docs/` in step with `src/` when prices, routes, fields or networks change.
 - Do not create or edit anything under `.github/workflows/`.
 - Never commit `.env`, keys or a real `SIGNING_SECRET`. Security issues go through `SECURITY.md`, never a public issue.
